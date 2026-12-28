@@ -13,7 +13,7 @@ Publicarla (una sola vez)
 -------------------------
 1. En GitHub, crea un repositorio nuevo llamado: cotejos-gnp
 2. Sube TODOS los archivos de esta carpeta al repositorio
-   (index.html, manifest.webmanifest, sw.js y los tres iconos).
+   (index.html, manifest.webmanifest, sw.js, favicon.ico y los tres iconos).
    Ojo: sube los archivos de adentro de la carpeta, no la carpeta.
 3. En el repositorio: Settings > Pages > Build and deployment:
    Source = Deploy from a branch, Branch = main, carpeta = / (root).

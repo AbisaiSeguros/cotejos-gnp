@@ -1,14 +1,15 @@
 // Cotejos GNP — funcionamiento sin conexión.
 // Guarda la app en el dispositivo para abrirla sin internet.
 // Los documentos se procesan en el equipo: nunca se suben ni se guardan.
-const CACHE = 'cotejos-gnp-v2';
+const CACHE = 'cotejos-gnp-v3';
 const ARCHIVOS = [
   './',
   './index.html',
   './manifest.webmanifest',
   './icon-192-v2.png',
   './icon-512-v2.png',
-  './apple-touch-icon-v2.png'
+  './apple-touch-icon-v2.png',
+  './favicon.ico'
 ];
 
 self.addEventListener('install', (event) => {
