@@ -1,7 +1,7 @@
 // Cotejos GNP — funcionamiento sin conexión.
 // Guarda la app en el dispositivo para abrirla sin internet.
 // Los documentos se procesan en el equipo: nunca se suben ni se guardan.
-const CACHE = 'cotejos-gnp-v6';
+const CACHE = 'cotejos-gnp-v7';
 const ARCHIVOS = [
   './',
   './index.html',

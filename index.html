@@ -185,6 +185,10 @@
     font-size:13px; font-weight:600; padding:7px 16px; border-radius:999px; cursor:pointer; font-family:inherit;
   }
   .zona .btn-camara:hover{border-color:var(--dorado);}
+  /* En computadora (mouse) escanear y tomar foto no son prácticos: se ocultan. */
+  @media (hover:hover) and (pointer:fine){
+    .zona .btn-camara{display:none;}
+  }
   @media (max-width:760px){
     .anadir-todos{margin-bottom:9px;}
     .anadir-todos span{display:none;}
