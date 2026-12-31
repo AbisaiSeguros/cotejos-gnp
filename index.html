@@ -177,6 +177,19 @@
     .zonas{grid-template-rows:auto;}
     .zona{min-height:150px;}
   }
+  .anadir-todos{display:flex; align-items:center; justify-content:center; gap:12px; flex-wrap:wrap; margin-bottom:12px;}
+  .anadir-todos span{font-size:12.5px; color:var(--gris);}
+  .btn-todos{border:2px solid var(--dorado); padding:11px 26px; font-size:15px;}
+  .zona .btn-camara{
+    background:none; border:1px solid var(--borde); color:var(--texto);
+    font-size:13px; font-weight:600; padding:7px 16px; border-radius:999px; cursor:pointer; font-family:inherit;
+  }
+  .zona .btn-camara:hover{border-color:var(--dorado);}
+  @media (max-width:760px){
+    .anadir-todos{margin-bottom:9px;}
+    .anadir-todos span{display:none;}
+    .btn-todos{width:min(440px,94vw);}
+  }
 </style>
 </head>
 <body>
@@ -195,12 +208,17 @@
     <strong>Todo se procesa en tu equipo, sin internet</strong> y ningún documento sale de aquí.
   </p>
 
+  <div class="anadir-todos">
+    <button class="btn btn-todos" id="anadir-todos" type="button">Añadir documentos</button>
+    <span>Selecciona la declaración y el INE juntos y la app los acomoda en su recuadro.</span>
+  </div>
+
   <div class="zonas">
     <div class="zona" id="zona-declaracion" data-slot="declaracion" role="button" tabindex="0"
          aria-label="Añadir la declaración de cotejo en PDF">
       <div class="icono">📄</div>
       <h2>Declaración de cotejo</h2>
-      <p class="detalle">El formato de declaración<br>ya llenado, en PDF</p>
+      <p class="detalle">El formato de declaración ya llenado,<br>en PDF o escaneado</p>
       <button class="btn" type="button">Añadir archivo</button>
     </div>
 
@@ -250,7 +268,11 @@
   El PDF final lleva la declaración en la primera página y el INE en la segunda (frente arriba, reverso abajo), con un peso máximo de 4 MB.</span>
 </footer>
 
-<input type="file" id="input-declaracion" accept=".pdf,application/pdf">
+<input type="file" id="input-declaracion" accept=".pdf,application/pdf,image/*">
+<input type="file" id="input-todos" accept=".pdf,application/pdf,image/*" multiple>
+<input type="file" id="camara-declaracion" accept="image/*" capture="environment">
+<input type="file" id="camara-anverso" accept="image/*" capture="environment">
+<input type="file" id="camara-reverso" accept="image/*" capture="environment">
 <input type="file" id="input-anverso" accept="image/*,.pdf,application/pdf">
 <input type="file" id="input-reverso" accept="image/*,.pdf,application/pdf">
 
@@ -341,11 +363,17 @@
   var estadoEl = document.getElementById("estado");
   var nombreEl = document.getElementById("nombre");
   var btnIntercambiar = document.getElementById("intercambiar");
+  var inputTodos = document.getElementById("input-todos");
+  var camaras = {
+    declaracion: document.getElementById("camara-declaracion"),
+    anverso: document.getElementById("camara-anverso"),
+    reverso: document.getElementById("camara-reverso")
+  };
   var btnLimpiar = document.getElementById("limpiar");
 
   var ETIQUETAS = {
     declaracion: { titulo:"Declaración de cotejo", icono:"📄",
-      detalle:"El formato de declaración<br>ya llenado, en PDF" },
+      detalle:"El formato de declaración ya llenado,<br>en PDF o escaneado" },
     anverso: { titulo:"INE · Anverso", icono:"🪪",
       detalle:"Foto o imagen del frente<br>de la credencial" },
     reverso: { titulo:"INE · Reverso", icono:"🪪",
@@ -408,7 +436,13 @@
           '<div class="icono">' + et.icono + '</div>' +
           '<h2>' + et.titulo + '</h2>' +
           '<p class="detalle">' + et.detalle + '</p>' +
-          '<button class="btn" type="button">Añadir archivo</button>';
+          '<button class="btn" type="button">Añadir archivo</button>' +
+          '<button class="btn-camara" type="button">' +
+            (slot === "declaracion" ? "📷 Escanear" : "📷 Tomar foto") + '</button>';
+        zona.querySelector(".btn-camara").addEventListener("click", function(ev){
+          ev.stopPropagation();
+          camaras[slot].click();
+        });
         return;
       }
       zona.classList.add("llena");
@@ -488,18 +522,33 @@
 
   async function asignar(slot, file){
     if (slot === "declaracion"){
-      if (!esPdf(file)){
-        mostrarEstado("error", "La declaración tiene que ser el PDF del formato de cotejo. Ese archivo no es un PDF.");
-        return false;
-      }
-      try {
-        var bytes = new Uint8Array(await file.arrayBuffer());
-        var doc = await PDFLib.PDFDocument.load(bytes);
-        var paginas = doc.getPageCount();
-        state.declaracion = { file:file, nombre:file.name, previewUrl:null,
-          meta: "PDF · " + paginas + (paginas === 1 ? " página" : " páginas") + " · " + formatoPeso(file.size) };
-      } catch (e) {
-        mostrarEstado("error", "No pude leer ese PDF. Revisa que sea el formato de declaración de cotejo y que no tenga contraseña.");
+      if (esImagen(file)){
+        try {
+          await cargarBitmap(file);
+        } catch (e) {
+          mostrarEstado("error", "No pude leer esa imagen de la declaración. Si es una foto HEIC del iPhone, compártela como JPG o hazle una captura de pantalla.");
+          return false;
+        }
+        if (state.declaracion && state.declaracion.previewUrl)
+          URL.revokeObjectURL(state.declaracion.previewUrl);
+        state.declaracion = { file:file, nombre:file.name, esImagen:true,
+          previewUrl:URL.createObjectURL(file),
+          meta: "Imagen escaneada · " + formatoPeso(file.size) };
+      } else if (esPdf(file)){
+        try {
+          var bytes = new Uint8Array(await file.arrayBuffer());
+          var doc = await PDFLib.PDFDocument.load(bytes);
+          var paginas = doc.getPageCount();
+          if (state.declaracion && state.declaracion.previewUrl)
+            URL.revokeObjectURL(state.declaracion.previewUrl);
+          state.declaracion = { file:file, nombre:file.name, esImagen:false, previewUrl:null,
+            meta: "PDF · " + paginas + (paginas === 1 ? " página" : " páginas") + " · " + formatoPeso(file.size) };
+        } catch (e) {
+          mostrarEstado("error", "No pude leer ese PDF. Revisa que sea el formato de declaración de cotejo y que no tenga contraseña.");
+          return false;
+        }
+      } else {
+        mostrarEstado("error", "La declaración tiene que ser el PDF del formato de cotejo o una imagen escaneada. Ese archivo no se puede usar.");
         return false;
       }
     } else {
@@ -802,11 +851,20 @@
 
   async function construirPdf(maxLado, calidad){
     var PDFDocument = PDFLib.PDFDocument;
-    var declBytes = new Uint8Array(await state.declaracion.file.arrayBuffer());
-    var declDoc = await PDFDocument.load(declBytes);
     var out = await PDFDocument.create();
-    var paginas = await out.copyPages(declDoc, declDoc.getPageIndices());
-    paginas.forEach(function(p){ out.addPage(p); });
+    if (state.declaracion.esImagen){
+      var declImgBytes = await imagenAJpeg(state.declaracion.file, Math.max(maxLado, 2000), Math.max(calidad, 0.88));
+      var declImg = await out.embedJpg(declImgBytes);
+      var pd = out.addPage([612, 792]);
+      var sd = Math.min((612 - 56) / declImg.width, (792 - 56) / declImg.height);
+      pd.drawImage(declImg, { x:(612 - declImg.width * sd) / 2, y:(792 - declImg.height * sd) / 2,
+        width:declImg.width * sd, height:declImg.height * sd });
+    } else {
+      var declBytes = new Uint8Array(await state.declaracion.file.arrayBuffer());
+      var declDoc = await PDFDocument.load(declBytes);
+      var paginas = await out.copyPages(declDoc, declDoc.getPageIndices());
+      paginas.forEach(function(p){ out.addPage(p); });
+    }
 
     var frenteBytes = await imagenAJpeg(state.anverso.blob, maxLado, calidad);
     var reversoBytes = await imagenAJpeg(state.reverso.blob, maxLado, calidad);
@@ -978,6 +1036,57 @@
       if (files.length) await asignarInteligente(files);
     } catch (e) { /* si algo falla, la app sigue usable de forma normal */ }
   }
+
+  // Escaneo de la declaración en papel: foto con la cámara, recorte de márgenes y mejora de contraste.
+  async function escanearDeclaracion(file){
+    try {
+      mostrarEstado("info", "Procesando el escaneo…");
+      var bmp = await cargarBitmap(file);
+      var escala = Math.min(1, 2200 / Math.max(bmp.width, bmp.height));
+      var w = Math.max(1, Math.round(bmp.width * escala));
+      var h = Math.max(1, Math.round(bmp.height * escala));
+      var canvas = document.createElement("canvas");
+      canvas.width = w; canvas.height = h;
+      var ctx = canvas.getContext("2d");
+      ctx.fillStyle = "#FFFFFF"; ctx.fillRect(0, 0, w, h);
+      ctx.drawImage(bmp, 0, 0, w, h);
+      if (bmp.close) bmp.close();
+      var caja = { x0:0, y0:0, x1:w, y1:h };
+      try {
+        var analisis = analizarPixeles(ctx.getImageData(0, 0, w, h).data, w, h);
+        if (analisis && (analisis.caja.x1 - analisis.caja.x0) > w * 0.35 &&
+            (analisis.caja.y1 - analisis.caja.y0) > h * 0.35) caja = analisis.caja;
+      } catch (e) { /* sin recorte, se usa la foto completa */ }
+      var salida = document.createElement("canvas");
+      salida.width = caja.x1 - caja.x0; salida.height = caja.y1 - caja.y0;
+      var sctx = salida.getContext("2d");
+      sctx.fillStyle = "#FFFFFF"; sctx.fillRect(0, 0, salida.width, salida.height);
+      try { sctx.filter = "contrast(1.15) brightness(1.04)"; } catch (e) {}
+      sctx.drawImage(canvas, caja.x0, caja.y0, salida.width, salida.height, 0, 0, salida.width, salida.height);
+      var blob = await canvasABlob(salida, 0.90);
+      var escaneada = new File([blob], "Declaracion-escaneada.jpg", { type:"image/jpeg" });
+      if (await asignar("declaracion", escaneada))
+        mostrarEstado("ok", "Declaración escaneada y acomodada. Revisa la vista previa; si quedó torcida o cortada, quítala con la × y repite la foto.");
+    } catch (e) {
+      mostrarEstado("error", "No pude procesar el escaneo. Inténtalo de nuevo con buena luz y el formato completo en el encuadre.");
+    }
+  }
+
+  document.getElementById("anadir-todos").addEventListener("click", function(){ inputTodos.click(); });
+  inputTodos.addEventListener("change", async function(){
+    var files = Array.prototype.slice.call(inputTodos.files || []);
+    inputTodos.value = "";
+    if (files.length) await asignarInteligente(files);
+  });
+  ["declaracion","anverso","reverso"].forEach(function(slot){
+    camaras[slot].addEventListener("change", async function(){
+      var file = camaras[slot].files && camaras[slot].files[0];
+      camaras[slot].value = "";
+      if (!file) return;
+      if (slot === "declaracion") await escanearDeclaracion(file);
+      else await asignar(slot, file);
+    });
+  });
 
   render();
   recibirCompartidos();
